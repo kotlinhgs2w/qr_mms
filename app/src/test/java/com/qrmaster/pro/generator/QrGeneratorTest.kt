@@ -1,7 +1,6 @@
 package com.qrmaster.pro.generator
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class QrGeneratorTest {
