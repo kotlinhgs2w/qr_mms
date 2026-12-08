@@ -80,7 +80,16 @@ fun CameraScanner(onResult: (String) -> Unit, onBack: () -> Unit) {
                                 } else {
                                     scanner.process(InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees))
                                         .addOnSuccessListener { codes ->
-                                            val result = codes.firstOrNull()?.rawValue
+                                            val halfFrame = minOf(media.width, media.height) * 0.35f
+                                            val centerX = media.width / 2f
+                                            val centerY = media.height / 2f
+                                            val centered = codes.firstOrNull { code ->
+                                                val bounds = code.boundingBox
+                                                bounds != null &&
+                                                    kotlin.math.abs(bounds.exactCenterX() - centerX) <= halfFrame &&
+                                                    kotlin.math.abs(bounds.exactCenterY() - centerY) <= halfFrame
+                                            }
+                                            val result = centered?.rawValue
                                             if (!result.isNullOrBlank() && sent.compareAndSet(false, true)) onResult(result)
                                         }
                                         .addOnCompleteListener { proxy.close() }
@@ -107,7 +116,7 @@ fun CameraScanner(onResult: (String) -> Unit, onBack: () -> Unit) {
                     Spacer(Modifier.height(26.dp))
                     Text("Поместите QR-код внутрь рамки", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(6.dp))
-                    Text("Сканирование начнётся автоматически", color = Color.White.copy(alpha = .75f))
+                    Text("Код распознаётся в центральной области", color = Color.White.copy(alpha = .75f))
                 }
             }
         }
