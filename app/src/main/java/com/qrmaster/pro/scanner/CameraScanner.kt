@@ -2,6 +2,7 @@ package com.qrmaster.pro.scanner
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -39,6 +40,25 @@ fun CameraScanner(onResult: (String) -> Unit, onBack: () -> Unit) {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            runCatching { InputImage.fromFilePath(context, uri) }
+                .onSuccess { image ->
+                    BarcodeScanning.getClient().process(image)
+                        .addOnSuccessListener { codes ->
+                            val value = codes.firstOrNull()?.rawValue
+                            if (!value.isNullOrBlank()) onResult(value)
+                            else Toast.makeText(context, "QR-код на изображении не найден", Toast.LENGTH_SHORT).show()
+                        }
+                        .addOnFailureListener {
+                            Toast.makeText(context, "Не удалось прочитать изображение", Toast.LENGTH_SHORT).show()
+                        }
+                }
+                .onFailure {
+                    Toast.makeText(context, "Не удалось открыть изображение", Toast.LENGTH_SHORT).show()
+                }
+        }
+    }
     LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF10151A))) {
@@ -50,7 +70,7 @@ fun CameraScanner(onResult: (String) -> Unit, onBack: () -> Unit) {
             Spacer(Modifier.weight(1f))
             Text("СКАНЕР QR", color = Color.White, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
-            Spacer(Modifier.width(64.dp))
+            TextButton(onClick = { galleryLauncher.launch("image/*") }) { Text("Галерея", color = ScannerMint) }
         }
         if (!granted) {
             Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
