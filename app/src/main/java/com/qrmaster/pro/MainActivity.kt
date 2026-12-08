@@ -60,6 +60,8 @@ private fun QrMasterApp() {
     val context = LocalContext.current
     val dao = remember { QrDatabase.get(context).dao() }
     val scope = rememberCoroutineScope()
+    val settings = remember(context) { AppSettings(context) }
+    val saveHistory by settings.saveHistory.collectAsStateWithLifecycle(true)
     val entries by dao.observeAll().collectAsStateWithLifecycle(emptyList())
     val favorites by dao.observeFavorites().collectAsStateWithLifecycle(emptyList())
     var page by remember { mutableStateOf(Page.HOME) }
@@ -80,7 +82,7 @@ private fun QrMasterApp() {
             page == Page.SCAN -> CameraScanner(
                 onBack = { page = Page.HOME },
                 onResult = { value ->
-                    scope.launch { dao.insert(QrEntry(payload = value, kind = QrGenerator.classify(value), scanned = true)) }
+                    if (saveHistory) scope.launch { dao.insert(QrEntry(payload = value, kind = QrGenerator.classify(value), scanned = true)) }
                     selected = value
                     page = Page.HOME
                 }
@@ -88,7 +90,7 @@ private fun QrMasterApp() {
             page == Page.CREATE -> CreatePage(
                 onBack = { page = Page.HOME },
                 onCreate = { value ->
-                    scope.launch { dao.insert(QrEntry(payload = value, kind = QrGenerator.classify(value))) }
+                    if (saveHistory) scope.launch { dao.insert(QrEntry(payload = value, kind = QrGenerator.classify(value))) }
                     selected = value
                     page = Page.HOME
                 }
@@ -101,13 +103,12 @@ private fun QrMasterApp() {
                 onFavorite = { item -> scope.launch { dao.setFavorite(item.id, !item.favorite) } },
                 onDelete = { item -> scope.launch { dao.delete(item.id) } }
             )
-            page == Page.SETTINGS -> Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                TextButton(onClick = { page = Page.HOME }) { Text("← Назад") }
-                Text("Настройки", color = Silver, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                Text("QR MASTER PRO • Liquid Glass", color = Mint)
-                Text("Сканирование всегда требует явного действия пользователя для открытия ссылок и внешних приложений.", color = Muted)
-                OutlinedButton(onClick = { scope.launch { dao.clear() } }) { Text("Очистить историю") }
-            }
+            page == Page.SETTINGS -> SettingsPage(
+                saveHistory = saveHistory,
+                onSaveHistoryChange = { enabled -> scope.launch { settings.setSaveHistory(enabled) } },
+                onBack = { page = Page.HOME },
+                onClearHistory = { scope.launch { dao.clear() } }
+            )
             else -> HomePage(
                 entries = entries.take(4),
                 onScan = { page = Page.SCAN },
@@ -118,6 +119,31 @@ private fun QrMasterApp() {
                 onOpen = { selected = it.payload }
             )
         }
+    }
+}
+
+@Composable
+private fun SettingsPage(
+    saveHistory: Boolean,
+    onSaveHistoryChange: (Boolean) -> Unit,
+    onBack: () -> Unit,
+    onClearHistory: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        TextButton(onClick = onBack) { Text("← Назад") }
+        Text("Настройки", color = Silver, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("QR MASTER PRO • Liquid Glass", color = Mint)
+        GlassCard {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Сохранять историю", color = Silver, fontWeight = FontWeight.SemiBold)
+                    Text("Хранить отсканированные и созданные QR-коды на устройстве.", color = Muted, fontSize = 12.sp)
+                }
+                Switch(checked = saveHistory, onCheckedChange = onSaveHistoryChange)
+            }
+        }
+        Text("Ссылки и внешние приложения открываются только после нажатия кнопки подтверждения.", color = Muted)
+        OutlinedButton(onClick = onClearHistory, modifier = Modifier.fillMaxWidth()) { Text("Очистить историю") }
     }
 }
 
