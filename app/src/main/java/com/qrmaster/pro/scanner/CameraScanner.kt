@@ -9,11 +9,17 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -22,6 +28,8 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+
+private val ScannerMint = Color(0xFFB8E8D5)
 
 @Composable
 fun CameraScanner(onResult: (String) -> Unit, onBack: () -> Unit) {
@@ -33,46 +41,75 @@ fun CameraScanner(onResult: (String) -> Unit, onBack: () -> Unit) {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
 
-    Column(Modifier.fillMaxSize()) {
-        TextButton(onClick = onBack) { Text("← Назад") }
+    Column(Modifier.fillMaxSize().background(Color(0xFF10151A))) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onBack) { Text("← Назад", color = ScannerMint) }
+            Spacer(Modifier.weight(1f))
+            Text("СКАНЕР QR", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(64.dp))
+        }
         if (!granted) {
-            Text("Для сканирования требуется доступ к камере.", modifier = Modifier.padding(20.dp))
-            Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) { Text("Разрешить камеру") }
+            Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+                Text("Разрешите доступ к камере, чтобы сканировать QR-коды.", color = Color.White)
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) { Text("Разрешить камеру") }
+            }
         } else {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    val view = PreviewView(ctx)
-                    val future = ProcessCameraProvider.getInstance(ctx)
-                    val executor = Executors.newSingleThreadExecutor()
-                    val sent = AtomicBoolean(false)
-                    future.addListener({
-                        val provider = future.get()
-                        val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
-                        val analysis = ImageAnalysis.Builder()
-                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
-                        val scanner = BarcodeScanning.getClient()
-                        analysis.setAnalyzer(executor) { proxy ->
-                            val media = proxy.image
-                            if (media == null || sent.get()) {
-                                proxy.close()
-                            } else {
-                                scanner.process(InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees))
-                                    .addOnSuccessListener { codes ->
-                                        val result = codes.firstOrNull()?.rawValue
-                                        if (!result.isNullOrBlank() && sent.compareAndSet(false, true)) onResult(result)
-                                    }
-                                    .addOnCompleteListener { proxy.close() }
+            Box(Modifier.fillMaxSize()) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        val view = PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
+                        val future = ProcessCameraProvider.getInstance(ctx)
+                        val executor = Executors.newSingleThreadExecutor()
+                        val sent = AtomicBoolean(false)
+                        future.addListener({
+                            val provider = future.get()
+                            val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
+                            val analysis = ImageAnalysis.Builder()
+                                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+                            val scanner = BarcodeScanning.getClient()
+                            analysis.setAnalyzer(executor) { proxy ->
+                                val media = proxy.image
+                                if (media == null || sent.get()) {
+                                    proxy.close()
+                                } else {
+                                    scanner.process(InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees))
+                                        .addOnSuccessListener { codes ->
+                                            val result = codes.firstOrNull()?.rawValue
+                                            if (!result.isNullOrBlank() && sent.compareAndSet(false, true)) onResult(result)
+                                        }
+                                        .addOnCompleteListener { proxy.close() }
+                                }
                             }
-                        }
-                        try {
-                            provider.unbindAll()
-                            provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
-                        } catch (_: Exception) { }
-                    }, ContextCompat.getMainExecutor(ctx))
-                    view
+                            try {
+                                provider.unbindAll()
+                                provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                            } catch (_: Exception) { }
+                        }, ContextCompat.getMainExecutor(ctx))
+                        view
+                    }
+                )
+                Column(
+                    Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        Modifier.size(270.dp)
+                            .border(2.dp, ScannerMint, RoundedCornerShape(28.dp))
+                            .padding(12.dp)
+                            .border(1.dp, ScannerMint.copy(alpha = .45f), RoundedCornerShape(20.dp))
+                    )
+                    Spacer(Modifier.height(26.dp))
+                    Text("Поместите QR-код внутрь рамки", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Сканирование начнётся автоматически", color = Color.White.copy(alpha = .75f))
                 }
-            )
+            }
         }
     }
 }
