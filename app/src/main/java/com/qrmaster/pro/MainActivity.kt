@@ -268,6 +268,8 @@ private fun HomePage(
 @Composable
 private fun CreatePage(onBack: () -> Unit, onCreate: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
+    var wifiPassword by remember { mutableStateOf("") }
+    var openWifi by remember { mutableStateOf(false) }
     var type by remember { mutableStateOf("Text") }
     var error by remember { mutableStateOf<String?>(null) }
     val types = listOf("Text", "Website", "Wi-Fi", "Email", "Phone", "SMS")
@@ -276,20 +278,52 @@ private fun CreatePage(onBack: () -> Unit, onCreate: (String) -> Unit) {
         Text("Создать QR", color = Silver, fontSize = 27.sp, fontWeight = FontWeight.Bold)
         types.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { item -> FilterChip(selected = type == item, onClick = { type = item }, label = { Text(item) }) }
+                row.forEach { item -> FilterChip(selected = type == item, onClick = { type = item; error = null }, label = { Text(item) }) }
             }
         }
-        OutlinedTextField(text, { text = it; error = null }, modifier = Modifier.fillMaxWidth().weight(1f), label = { Text("Содержимое") }, minLines = 4)
+        if (type == "Wi-Fi") {
+            OutlinedTextField(text, { text = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Название сети (SSID)") }, singleLine = true)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Открытая сеть", color = Silver)
+                    Text("Без пароля и шифрования", color = Muted, fontSize = 12.sp)
+                }
+                Switch(checked = openWifi, onCheckedChange = { openWifi = it })
+            }
+            if (!openWifi) OutlinedTextField(
+                wifiPassword, { wifiPassword = it; error = null },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Пароль Wi-Fi") }, singleLine = true
+            )
+            Spacer(Modifier.weight(1f))
+        } else {
+            OutlinedTextField(
+                text, { text = it; error = null },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                label = { Text(when (type) {
+                    "Website" -> "Адрес сайта"
+                    "Email" -> "Электронная почта"
+                    "Phone" -> "Номер телефона"
+                    "SMS" -> "Номер или текст SMS"
+                    else -> "Текст для QR-кода"
+                }) },
+                minLines = 4
+            )
+        }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(onClick = {
             val value = text.trim()
             try {
-                require(value.isNotEmpty()) { "Заполните поле" }
+                require(value.isNotEmpty()) { if (type == "Wi-Fi") "Укажите название Wi-Fi сети" else "Заполните поле" }
                 val payload = when (type) {
                     "Website" -> if (value.startsWith("http://") || value.startsWith("https://")) value else "https://$value"
                     "Email" -> if (value.startsWith("mailto:")) value else "mailto:$value"
                     "Phone" -> if (value.startsWith("tel:")) value else "tel:$value"
                     "SMS" -> if (value.startsWith("sms:")) value else "sms:$value"
+                    "Wi-Fi" -> {
+                        if (!openWifi) require(wifiPassword.isNotBlank()) { "Введите пароль или включите режим открытой сети" }
+                        val security = if (openWifi) "nopass" else "WPA"
+                        "WIFI:T:$security;S:${escapeWifi(value)};P:${if (openWifi) "" else escapeWifi(wifiPassword)};;"
+                    }
                     else -> value
                 }
                 onCreate(payload)
@@ -298,6 +332,11 @@ private fun CreatePage(onBack: () -> Unit, onCreate: (String) -> Unit) {
     }
 }
 
+private fun escapeWifi(value: String): String = value
+    .replace("\\", "\\\\")
+    .replace(";", "\\;")
+    .replace(",", "\\,")
+    .replace(":", "\\:")
 @Composable
 private fun EntriesPage(
     title: String, entries: List<QrEntry>, onBack: () -> Unit,
